@@ -2,7 +2,8 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)] [ValidateNotNullOrEmpty()] [string] $Libro,
-    [Parameter(Mandatory)] [ValidateNotNullOrEmpty()] [string] $Tabla,
+    [ValidateNotNullOrEmpty()] [string] $Tabla,
+    [ValidateNotNullOrEmpty()] [string] $Hoja,
     [Parameter(Mandatory)] [ValidateNotNullOrEmpty()] [string] $CarpetaSalida,
     [string[]] $Columnas,
     [ValidatePattern('^[\w.-]+/[\w.-]+$')] [string] $Repositorio,
@@ -10,6 +11,9 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+if (-not $Tabla -and -not $Hoja) {
+    throw 'Indica el nombre de la hoja con -Hoja o el nombre de la tabla con -Tabla.'
+}
 if ($IdAutomatizacion -and -not $Repositorio) {
     throw 'Indica el repositorio de la automatizacion con -Repositorio.'
 }
@@ -50,18 +54,34 @@ try {
         throw 'Excel abrio el libro en modo de solo lectura. Cierra el libro antes de reintentar.'
     }
 
-    $tablaExcel = $null
-    foreach ($hoja in $libroExcel.Worksheets) {
-        foreach ($candidata in $hoja.ListObjects) {
-            if ($candidata.Name -eq $Tabla) { $tablaExcel = $candidata }
+    $hojas = @($libroExcel.Worksheets | Where-Object { -not $Hoja -or $_.Name -eq $Hoja })
+    if ($Hoja -and $hojas.Count -eq 0) { throw "No se encontro la hoja '$Hoja'." }
+
+    $tablas = @(foreach ($hojaExcel in $hojas) {
+        foreach ($candidata in $hojaExcel.ListObjects) {
+            if ($Tabla -and $candidata.Name -eq $Tabla) {
+                $candidata
+            } elseif (-not $Tabla -and $candidata.SourceType -in 0, 3) {
+                # xlSrcExternal y xlSrcQuery pueden usar una conexion ODBC u OLE DB.
+                $candidata
+            }
         }
+    })
+    if ($tablas.Count -eq 0) {
+        if ($Tabla) { throw "No se encontro la tabla '$Tabla' entre las hojas seleccionadas." }
+        throw "La hoja '$Hoja' debe contener una tabla vinculada a una consulta."
     }
-    if ($null -eq $tablaExcel) { throw "No se encontro la tabla '$Tabla' en el libro." }
+    if ($tablas.Count -gt 1) {
+        $nombresTablas = $tablas.Name -join ', '
+        throw "Hay varias tablas conectadas en '$Hoja' ($nombresTablas). Indica una con -Tabla."
+    }
+    $tablaExcel = $tablas[0]
+    $nombreTabla = $tablaExcel.Name
 
     $consulta = $tablaExcel.QueryTable
-    if ($null -eq $consulta) { throw "La tabla '$Tabla' debe estar vinculada a una consulta." }
+    if ($null -eq $consulta) { throw "La tabla '$nombreTabla' debe estar vinculada a una consulta." }
     if (-not $consulta.Refresh($false) -or $consulta.Refreshing) {
-        throw "Excel no confirmo el refresco de '$Tabla'."
+        throw "Excel no confirmo el refresco de '$nombreTabla'."
     }
     if ($consulta.FetchedRowOverflow) {
         throw 'El resultado supera el limite de filas de la hoja de Excel.'

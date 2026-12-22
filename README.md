@@ -19,6 +19,8 @@ En Excel, **Datos → Actualizar todo** vuelve a ejecutar la consulta y reemplaz
 
 Con el libro cerrado, prueba el comando con tus rutas y el nombre que aparece en **Diseño de tabla → Nombre de la tabla**. Puedes omitir `-Columnas` para exportar la tabla completa o indicar las columnas del extracto.
 
+También puedes usar `-Hoja` con el nombre de la pestaña. Si la hoja contiene varias tablas conectadas a consultas, usa `-Tabla` para escoger cuál debe exportarse.
+
 ```powershell
 powershell.exe -NoProfile -File "C:\AlertaDiaria\excel\Actualizar-Extracto.ps1" -Libro "C:\Datos\AlertaDiaria.xlsx" -Tabla "Tabla1" -CarpetaSalida "C:\Datos\Extractos"
 ```
